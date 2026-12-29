@@ -21,6 +21,8 @@ namespace Apus.AssetPort
         [SerializeField] bool m_WebGL;
         [SerializeField] int m_Mode;
         [SerializeField] string m_GroupName = "";
+        /// <summary>App version the group name was filled in for: a kept-open window must not suggest the old one.</summary>
+        [SerializeField] string m_GroupNameVersion = "";
         [SerializeField] string m_Note = "";
         [SerializeField] bool m_ShowCredentials = true;
         [SerializeField] Vector2 m_LogScroll;
@@ -81,7 +83,7 @@ namespace Apus.AssetPort
                 var current = names.IndexOf(aa.profileSettings.GetProfileName(aa.activeProfileId));
                 var picked = EditorGUILayout.Popup(new GUIContent("Profile",
                     "Profile Addressables dùng để build. Bundle và catalog upload lên giống nhau ở mọi profile; profile quyết định player đọc catalog của env nào " +
-                    "(ghi vào player lúc build player, hoặc lúc build content nếu tắt Build Addressables on Player Build)."), current, names.ToArray());
+                    "(ghi vào player lúc build player)."), current, names.ToArray());
                 if (picked != current && picked >= 0) BuildRunner.SetActiveProfile(names[picked]);
             }
             if (GUILayout.Button("Project Settings > Apus Asset Port", EditorStyles.miniButton, GUILayout.Width(220)))
@@ -97,6 +99,11 @@ namespace Apus.AssetPort
             m_Mode = EditorGUILayout.Popup("Kiểu build", m_Mode, k_ModeLabels);
             if (m_Mode == 1)
                 EditorGUILayout.HelpBox("Baseline chỉ dùng khi phát hành bản app mới (xem mục \"Quy trình release\" trong README). Nó ghi đè addressables_content_state.bin — nhớ commit file này.", MessageType.Warning);
+            if (m_GroupNameVersion != PlayerSettings.bundleVersion)
+            {
+                m_GroupNameVersion = PlayerSettings.bundleVersion;
+                m_GroupName = DefaultGroupName();
+            }
             EditorGUILayout.BeginHorizontal();
             m_GroupName = EditorGUILayout.TextField("Tên group", m_GroupName);
             if (GUILayout.Button("↺", GUILayout.Width(24))) m_GroupName = DefaultGroupName();
@@ -110,7 +117,10 @@ namespace Apus.AssetPort
             EditorGUILayout.Space();
             using (new EditorGUI.DisabledScope(!m_Android && !m_IOS && !m_WebGL))
             {
-                if (GUILayout.Button("Build & Upload", GUILayout.Height(32))) StartJob();
+                if (GUILayout.Button("Build & Upload", GUILayout.Height(32))) StartJob(false);
+                if (GUILayout.Button(new GUIContent("Upload lại content đã build cho version " + PlayerSettings.bundleVersion + " (không build)",
+                        "Dùng khi chỉ đổi app version, không đổi asset: upload content đang có trong ServerData làm baseline của version này. Bundle đã có trên portal được bỏ qua.")))
+                    StartJob(true);
             }
             EditorGUILayout.HelpBox("Upload vào một group nháp rồi chốt group. Không publish — publish trên portal.", MessageType.Info);
         }
@@ -181,7 +191,7 @@ namespace Apus.AssetPort
             });
         }
 
-        void StartJob()
+        void StartJob(bool reupload)
         {
             var platforms = new List<string>();
             if (m_Android) platforms.Add("Android");
@@ -193,7 +203,7 @@ namespace Apus.AssetPort
             if (problem != null) errors.Add(problem);
             if (!ManifestValidator.IsValidSlug(ApusAssetPortSettings.instance.projectSlug)) errors.Add("Chưa đặt Project slug hợp lệ.");
             if (string.IsNullOrWhiteSpace(m_GroupName)) errors.Add("Nhập tên group.");
-            foreach (var p in platforms)
+            foreach (var p in platforms.Where(_ => !reupload))
             {
                 var target = UploadJob.ParseTarget(p);
                 if (!BuildPipeline.IsBuildTargetSupported(BuildPipeline.GetBuildTargetGroup(target), target))
@@ -220,6 +230,12 @@ namespace Apus.AssetPort
                 !EditorUtility.DisplayDialog("Cấu hình Addressables có cảnh báo",
                     string.Join("\n", configWarnings.Select(c => "• " + c.Title)) + "\n\nVẫn tiếp tục?", "Tiếp tục", "Huỷ"))
                 return;
+
+            if (reupload)
+            {
+                UploadJob.Start(platforms, UploadJob.KindReupload, m_GroupName.Trim(), m_Note.Trim());
+                return;
+            }
 
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 

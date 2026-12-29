@@ -231,12 +231,20 @@ Catalog load path được ghi vào player lúc build, nên mỗi env cần mộ
 
 Bundle và catalog upload lên portal thì **dùng chung cho mọi env** (đường dẫn bundle không chứa env); build bằng profile nào cũng được.
 
-**Khi tắt Build Addressables on Player Build** (*Do not Build*): catalog load path được ghi lúc build **content** (file `Library/com.unity.addressables/aa/<platform>/settings.json`), không phải lúc build player. Vì vậy phải build lại content trước khi build player mỗi khi:
+**Khi tắt Build Addressables on Player Build** (*Do not Build*): build player dùng lại content đã build. Package (từ 1.8.0) tự sửa URL catalog trong `Library/com.unity.addressables/aa/<platform>/settings.json` theo profile và app version hiện tại, nên không phải build lại content chỉ vì đổi hai thứ đó.
 
-- đổi profile (ví dụ từ `staging` sang `prod`);
-- đổi app version (`PlayerSettings.bundleVersion`). Chỉ nâng version code / build number thì không cần.
+| Thay đổi | Build lại content | Việc còn lại |
+|---|---|---|
+| Version code / build number | Không | – |
+| Profile (`staging` → `prod`) | Không | publish group lên env đó, nếu chưa |
+| App version (`PlayerSettings.bundleVersion`) | Không; **có** nếu lần build content gần nhất là *Content Update* (build player bị chặn) | bấm *Upload lại content đã build* ([mục 8](#8-build--upload-từ-editor)), rồi publish |
+| Unity hoặc Addressables version, kể cả bản vá | **Có** (build player bị chặn) | upload Baseline, publish. App version đã upload bằng Unity cũ thì phải tăng app version |
+| Asset, cấu hình group, script mà asset dùng (thêm/đổi field serialize, đổi tên class) | **Có** | upload, publish |
+| CDN hoặc project slug | **Có** (build player bị chặn) | upload Baseline, publish |
 
-Package tự kiểm tra việc này: build player bị chặn với thông báo nêu rõ catalog đang trỏ tới đâu và cần trỏ tới đâu, thay vì ra một bản app đọc nhầm catalog của env hoặc version khác. Cửa sổ *Build & Upload* có ô **Profile** để chọn profile trước khi build content.
+Package **không** biết asset hay script đã đổi từ lần build content trước: trường hợp đó phải tự nhớ build lại.
+
+Vì sao đổi Unity phải build lại: Unity chỉ nói bundle của bản cũ *thường* tương thích với bản mới, không bảo đảm. Package đọc version từ `apus-manifest.json` của lần build content; thiếu file này thì build player cũng bị chặn (build content bằng cửa sổ Addressables Groups thì phải bật *Generate manifest*).
 
 iOS bắt buộc HTTPS (App Transport Security). `cdn.<domain>` đã là HTTPS nên không cần ngoại lệ ATS.
 
@@ -330,6 +338,8 @@ var shop = JsonUtility.FromJson<ShopConfig>(config.GetJson("shop", "{}")); // ch
    - upload vào **cùng một group nháp** trên portal (bundle đã có trên server được bỏ qua).
 4. Xong hết, công cụ chốt group và hiện link `<portal>/groups/<id>`. Mở link để publish.
 
+**Chỉ đổi app version, không đổi asset:** bấm *Upload lại content đã build cho version … (không build)*. Công cụ lấy content đang có trong `ServerData/<platform>/`, ghi app version hiện tại và kiểu `baseline` vào manifest, rồi upload thành một group mới. Bundle đã có trên portal được bỏ qua, nên hầu như chỉ upload catalog. Không cần switch platform. `ServerData/` phải còn trên máy; nếu không thì chạy *Build & Upload*. App version đã lên `prod` thì portal không nhận baseline mới.
+
 **Xác thực** (mục *Xác thực* trong cửa sổ):
 
 - Client ID và Client Secret của **Access Service Token** do lead cấp. Mỗi token chỉ upload được vào **đúng 1 project** và không bao giờ publish được.
@@ -351,6 +361,8 @@ var shop = JsonUtility.FromJson<ShopConfig>(config.GetJson("shop", "{}")); // ch
 | **Apus > Project Settings…** | slug, Portal URL, CDN/envPath, bật/tắt ghi manifest |
 
 Chỉ muốn build mà không upload: dùng nút build của cửa sổ Addressables Groups như bình thường. Package vẫn ghi manifest vào `ServerData/<platform>/`; sau đó kéo thả `ServerData/` vào trang **Upload** của portal ([mục 10.3](#103-upload)).
+
+> *Update a Previous Build* trong cửa sổ Groups báo lỗi khi profile hoặc app version khác lúc build baseline. Đây là giới hạn của Addressables, package không can thiệp được vào menu đó. Dùng **Apus > Build & Upload…** (Content Update), hoặc CLI `WriteManifestOnly -kind update` nếu không muốn upload.
 
 ## 9. Build & Upload trên CI
 
@@ -376,6 +388,7 @@ Unity -batchmode -nographics -projectPath . -buildTarget iOS -logFile - \
 | `-groupName`, `-note` | tên và ghi chú của group trên portal |
 | `-kind update\|baseline` | mặc định `update` |
 | `-profile dev\|staging\|prod` | profile Addressables đặt active trước khi build; không truyền thì dùng profile đang chọn trong project |
+| `-reupload` | từ 1.8.0: không build, upload content đang có trong `ServerData/<platform>/` làm baseline của app version hiện tại (bỏ qua `-kind` và `-profile`) |
 | `-complete` | job cuối cùng truyền cờ này để chốt group |
 
 - **Không truyền `-quit`.** Lệnh tự thoát: mã 0 khi thành công, 1 khi lỗi.
@@ -559,7 +572,7 @@ Addressables mặc định đúng các quy định này vì script phải có s�
 - 1.3.0 (remote config) cần portal có trang Remote config (migration `0005_remote_config.sql`). Phần Editor (Build & Upload, Remote Bundles) chạy với portal cũ.
 - 1.4.0: file Export Remote Config Defaults cần portal có nút **Import JSON** ở trang Remote config.
 - 1.6.0: cửa sổ **Apus > Remote Config…** cần portal cho service token đọc remote config và publish dev / staging (portal từ 2026-11-23). Phần còn lại chạy với portal cũ.
-- 1.7.0: không cần portal mới (chỉ đổi phần Editor).
+- 1.7.0, 1.8.0: không cần portal mới (chỉ đổi phần Editor).
 
 ### Phát hành bản package mới (cho người bảo trì)
 

@@ -71,6 +71,8 @@ namespace Apus.AssetPort
             if (settings.BuildRemoteCatalog)
             {
                 catalogBuild = Eval(settings, settings.RemoteCatalogBuildPath);
+                // An app version just changed in Player Settings is cached otherwise (see ContentReuse.CatalogLoadPath).
+                UnityEngine.AddressableAssets.Initialization.AddressablesRuntimeProperties.ClearCachedPropertyValues();
                 var catalogLoad = Eval(settings, settings.RemoteCatalogLoadPath);
                 Add(checks, "catalog-build-path", catalogBuild != null && ContainsSegment(catalogBuild, target), Status.Warn,
                     "Remote catalog build path chứa [BuildTarget]: " + catalogBuild,

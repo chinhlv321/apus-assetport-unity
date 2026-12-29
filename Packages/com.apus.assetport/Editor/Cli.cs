@@ -11,9 +11,11 @@ namespace Apus.AssetPort
     /// Batch-mode entry points for CI:
     /// <code>
     /// Unity -batchmode -nographics -projectPath . -buildTarget Android -logFile - \
-    ///   -executeMethod Apus.AssetPort.Cli.BuildAndUpload -groupKey $COMMIT [-groupName ..] [-note ..] [-kind update|baseline] [-profile dev|staging|prod] [-complete]
+    ///   -executeMethod Apus.AssetPort.Cli.BuildAndUpload -groupKey $COMMIT [-groupName ..] [-note ..] [-kind update|baseline] [-profile dev|staging|prod] [-reupload] [-complete]
     /// </code>
     /// <c>-profile</c>: Addressables profile made active before building (default: the active one in the project).
+    /// <c>-reupload</c>: no build; uploads the content already in ServerData/&lt;platform&gt; as the baseline of the current app version
+    /// (<c>-kind</c> and <c>-profile</c> are ignored).
     /// Credentials: env APUS_PORTAL_URL (optional, overrides settings), APUS_CLIENT_ID, APUS_CLIENT_SECRET.
     /// Exits with 0 on success, 1 on failure.
     /// </summary>
@@ -73,10 +75,20 @@ namespace Apus.AssetPort
                 return false;
             }
 
-            if (!ApplyProfile()) return false;
-            var outcome = BuildRunner.Build(kind);
-            outcome.Log();
-            if (!outcome.Ok) return false;
+            string outputDir;
+            if (HasFlag("-reupload"))
+            {
+                outputDir = ContentReuse.PrepareReupload(EditorUserBuildSettings.activeBuildTarget.ToString());
+                Debug.Log("[Apus] Upload lại content đã build trong " + outputDir + " làm baseline của version " + PlayerSettings.bundleVersion + ".");
+            }
+            else
+            {
+                if (!ApplyProfile()) return false;
+                var outcome = BuildRunner.Build(kind);
+                outcome.Log();
+                if (!outcome.Ok) return false;
+                outputDir = outcome.OutputDir;
+            }
 
             var project = ApusAssetPortSettings.instance.projectSlug;
             var portal = ApusCredentials.PortalUrl;
@@ -89,7 +101,7 @@ namespace Apus.AssetPort
                 {
                     var groupId = await Uploader.EnsureGroup(client, project, groupName, note, groupKey, CancellationToken.None).ConfigureAwait(false);
                     Debug.Log("[Apus] Group #" + groupId + " (" + Uploader.GroupUrl(portal, groupId) + ")");
-                    var result = uploaded = await Uploader.UploadRelease(client, groupId, outcome.OutputDir, progress, m => Debug.Log("[Apus] " + m), CancellationToken.None).ConfigureAwait(false);
+                    var result = uploaded = await Uploader.UploadRelease(client, groupId, outputDir, progress, m => Debug.Log("[Apus] " + m), CancellationToken.None).ConfigureAwait(false);
                     foreach (var w in result.Warnings) Debug.LogWarning("[Apus] " + w);
                     Debug.Log("[Apus] " + result.Platform + ": upload " + result.Uploaded + " bundle, bỏ qua " + result.Skipped + " bundle đã có, release #" + result.ReleaseId);
                     if (complete)

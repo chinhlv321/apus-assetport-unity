@@ -385,8 +385,8 @@ namespace Apus.AssetPort
                     "Bật: mỗi lần build player build luôn Addressables (lên version code là có catalog mới phải upload). " +
                     "Tắt: build player không đụng tới Addressables; build content bằng Build & Upload trước khi build player."), m_BuildWithPlayer);
             if (!m_BuildWithPlayer)
-                EditorGUILayout.HelpBox("Build player sẽ dùng content đã build sẵn trong Library. Build lại content (Build & Upload) trước khi build player mỗi khi đổi content, " +
-                    "đổi profile (env) hoặc đổi app version: URL catalog được ghi lúc build content. Lệch thì build player bị chặn kèm hướng dẫn.", MessageType.None);
+                EditorGUILayout.HelpBox("Build player sẽ dùng content đã build sẵn trong Library. Build lại content (Build & Upload) khi đổi asset hoặc script mà asset dùng. " +
+                    "Đổi profile (env) hoặc app version thì không cần: build player tự sửa URL catalog. App version mới vẫn phải upload lại content (nút trong Build & Upload) rồi publish.", MessageType.None);
             m_KeepContentStatePath = EditorGUILayout.ToggleLeft(
                 new GUIContent("Giữ nguyên Content State Build Path",
                     "Tắt: đổi về mặc định Assets/AddressableAssetsData/<platform> (commit được). Bật: giữ path riêng của project, tự đảm bảo addressables_content_state.bin không mất."), m_KeepContentStatePath);

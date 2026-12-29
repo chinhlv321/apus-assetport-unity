@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+- Khi tắt *Build Addressables on Player Build*: đổi profile (env) hoặc app version không còn phải build lại content. Build player tự sửa URL catalog thay vì bị chặn. Vẫn chặn khi content thuộc CDN, project hoặc platform khác.
+- **Build & Upload** có nút *Upload lại content đã build*: upload content đang có trong `ServerData/` làm baseline của app version hiện tại, không switch platform, không build.
+- *Content Update* chạy được khi profile hoặc app version khác lúc build baseline. File `addressables_content_state.bin` không bị sửa.
+- Build player bị chặn khi content build bằng Unity hoặc Addressables version khác (kể cả bản vá), hoặc không xác định được version (thiếu `apus-manifest.json`): phải build lại content.
+- Build player và *Upload lại content đã build* bị chặn khi lần build content gần nhất là *Content Update* của app version khác: catalog của bản đó có thể trỏ tới bundle cũ không còn trong bản build. Version mới cần build Baseline.
+- Cửa sổ **Build & Upload** đang mở tự đổi tên group mặc định khi app version đổi.
+- Sửa lỗi: đổi app version trong Player Settings rồi build player ngay trong cùng phiên Editor thì package vẫn thấy version cũ (Addressables cache giá trị này), nên không chặn được APK trỏ nhầm catalog.
+- CLI `BuildAndUpload` có thêm `-reupload`: upload content đang có trong `ServerData/<platform>/` làm baseline của app version hiện tại, không build.
+- Sửa lỗi: **Remote Bundles** hiện và ping sai URL khi project vừa đổi Unity version mà chưa build lại content.
+- `PlayerBuildGuard` đổi từ `IPreprocessBuildWithReport` sang `BuildPlayerProcessor`; bỏ `PlayerBuildGuard.Problem`, thay bằng `ContentReuse.Retarget`.
+
 ## [1.7.0] - 2026-11-26
 
 - **Setup Addressables** có thêm tuỳ chọn: tắt *Build Addressables on Player Build* (không build lại content mỗi lần build player, ví dụ khi chỉ nâng version code), chọn group được sửa theo chuẩn, *Giữ nguyên* Content State Build Path và Check for Update Issues. Cửa sổ mở lên lấy giá trị hiện tại của project và nhớ lựa chọn, nên Apply lại không ghi đè phần đã custom.

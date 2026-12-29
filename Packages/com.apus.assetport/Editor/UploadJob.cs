@@ -17,6 +17,8 @@ namespace Apus.AssetPort
     public static class UploadJob
     {
         const string k_Key = "Apus.AssetPort.UploadJob";
+        /// <summary>Job kind: upload the content already in ServerData for the current app version, without switching or building.</summary>
+        internal const string KindReupload = "reupload";
         /// <summary>The log lives in SessionState and is drawn every repaint: keep only the newest lines.</summary>
         const int k_MaxLogLines = 2000;
 
@@ -160,6 +162,13 @@ namespace Apus.AssetPort
 
         static void DoSwitch()
         {
+            if (s_State.kind == KindReupload)
+            {
+                s_State.outputDir = ContentReuse.PrepareReupload(s_State.CurrentPlatform);
+                s_State.phase = Phase.Upload;
+                Save();
+                return;
+            }
             var target = ParseTarget(s_State.CurrentPlatform);
             s_State.phase = Phase.Build;
             Save();

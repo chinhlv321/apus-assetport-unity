@@ -51,7 +51,7 @@ Chạy lại bao nhiêu lần cũng được: công cụ chỉ ghi đè các gi�
 
 **Bỏ qua cảnh báo**: Project Settings > Apus Asset Port > *Bỏ qua cảnh báo*, mỗi dòng một ID. ID in trong `[ ]` ở cuối mỗi dòng `[WARN]` của *Check Addressables Config* (ví dụ `bundle-naming`, `local-prevent-updates`). Cảnh báo có ID trong danh sách coi là OK; lỗi `[LỖI]` không bỏ qua được. Hai tuỳ chọn *Giữ nguyên* của Setup tự tắt cảnh báo tương ứng, không cần thêm ID.
 
-**Tắt Build Addressables on Player Build**: build player dùng content đã build sẵn, nên URL catalog (env + app version) là của lần build content gần nhất. Build player bị chặn nếu URL đó không khớp profile và app version hiện tại; build lại content rồi build player. Chi tiết: [README mục 6.4](../../README.md#64-build-player-theo-env).
+**Tắt Build Addressables on Player Build**: build player dùng lại content đã build và tự sửa URL catalog theo profile (env) và app version hiện tại. App version mới vẫn phải upload lại content (nút trong *Build & Upload*) rồi publish. Build player bị chặn khi content không dùng lại được: khác CDN/project, khác version Unity/Addressables, hoặc thiếu `apus-manifest.json` của lần build content. Chi tiết: [README mục 6.4](../../README.md#64-build-player-theo-env).
 
 **Hook cho code của project** (Editor assembly tham chiếu `Apus.AssetPort.Editor`), chạy trên main thread cả ở cửa sổ Build & Upload lẫn CLI:
 
@@ -83,6 +83,7 @@ Chi tiết từng setting và lý do: [README mục 6](../../README.md#6-cấu-h
     - *Content Update* (mặc định): Update a Previous Build, đọc `addressables_content_state.bin` trong `Assets/`.
     - *Baseline*: New Build. Chỉ dùng khi phát hành bản app mới.
   - Với mỗi platform, công cụ switch platform (tự chạy tiếp sau khi Unity reload), build, rồi upload vào **cùng một group nháp**.
+  - *Upload lại content đã build*: chỉ đổi app version, không đổi asset thì dùng nút này. Upload content đang có trong `ServerData/` làm baseline của app version hiện tại, không build.
   - Cuối cùng công cụ chốt group và đưa link `<portal>/groups/<id>`. Việc publish làm trên portal.
 - **Apus > Check Addressables Config**: in ra từng mục kiểm tra kèm cách sửa. Bản rút gọn tự chạy sau mỗi lần build.
 - **Apus > Project Settings…**
@@ -103,6 +104,7 @@ Unity -batchmode -nographics -projectPath . -buildTarget iOS -logFile - \
 - Không truyền `-quit`. Lệnh tự thoát với mã 0 khi thành công, 1 khi lỗi.
 - Các job cùng `-groupKey` đi vào chung một group nháp. Job cuối truyền `-complete` để chốt group.
 - `-kind`: `update` (mặc định) hoặc `baseline`.
+- `-reupload` (từ 1.8.0): không build, upload content đang có trong `ServerData/<platform>/` làm baseline của app version hiện tại; bỏ qua `-kind` và `-profile`.
 - `Apus.AssetPort.Cli.WriteManifestOnly -kind baseline|update` chỉ build và ghi manifest, không upload.
 - Flag cần giá trị mà thiếu giá trị (ví dụ `-kind -complete`) là lỗi. Giá trị không được bắt đầu bằng `-` + chữ cái.
 - Lỗi trong *Check Addressables Config* làm build thất bại (mã thoát 1); cảnh báo chỉ in ra log.

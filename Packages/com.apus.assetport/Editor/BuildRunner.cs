@@ -1,13 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.AddressableAssets;
 using UnityEditor.AddressableAssets.Build;
 using UnityEditor.AddressableAssets.Settings;
 using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
 
 namespace Apus.AssetPort
 {
@@ -41,37 +39,50 @@ namespace Apus.AssetPort
 
     /// <summary>
     /// With "Build Addressables on Player Build" off, the player ships the content built earlier, whose settings.json has
-    /// the catalog URL (env path + app version) baked in. Fails the player build when that URL is not the one the active
-    /// profile and app version need, instead of shipping an app that reads another env's or version's catalog.
+    /// the catalog URL (env path + app version) baked in. Points that URL at the active profile and app version, and fails
+    /// the player build when the content cannot be reused (other CDN/project, other Unity/Addressables version).
     /// </summary>
-    public class PlayerBuildGuard : IPreprocessBuildWithReport
+    public class PlayerBuildGuard : BuildPlayerProcessor
     {
-        public int callbackOrder => 0;
+        // Before AddressablesPlayerBuildProcessor (1), which hands the built content to the player.
+        public override int callbackOrder => 0;
 
-        public void OnPreprocessBuild(BuildReport report)
+        /// <summary>Same decision as AddressablesPlayerBuildProcessor (internal there), including the per-machine preference.</summary>
+        static bool BuildsWithPlayer(AddressableAssetSettings settings)
+        {
+            var option = settings.BuildAddressablesWithPlayerBuild;
+            return option == AddressableAssetSettings.PlayerBuildOption.BuildWithPlayer ||
+                   (option == AddressableAssetSettings.PlayerBuildOption.PreferencesValue && EditorPrefs.GetBool("Addressables.BuildAddressablesWithPlayerBuild", true));
+        }
+
+        public override void PrepareForBuild(BuildPlayerContext context)
         {
             var settings = AddressableAssetSettingsDefaultObject.Settings;
             if (settings == null || !settings.BuildRemoteCatalog) return;
-            if (settings.BuildAddressablesWithPlayerBuild != AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer) return;
+            if (BuildsWithPlayer(settings)) return;
             // Only projects configured by Apus > Setup Addressables…
             if (settings.RemoteCatalogLoadPath.GetName(settings) != AddressablesSetup.CatalogLoadPathVar) return;
-            var path = UnityEngine.AddressableAssets.Addressables.BuildPath + "/settings.json";
-            var problem = Problem(File.Exists(path) ? File.ReadAllText(path) : null, settings.RemoteCatalogLoadPath.GetValue(settings));
-            if (problem != null) throw new BuildFailedException("[Apus] " + problem);
-        }
 
-        /// <summary>Null when the built content's catalog URL matches <paramref name="expectedLoadPath"/>, else what is wrong.</summary>
-        public static string Problem(string settingsJson, string expectedLoadPath)
-        {
-            const string fix = " Build Addressables on Player Build đang tắt: build lại content (Apus > Build & Upload) rồi build player.";
-            if (settingsJson == null) return "Chưa có content Addressables đã build cho platform này." + fix;
-            if (string.IsNullOrEmpty(expectedLoadPath)) return null;
-            var json = settingsJson.Replace("\\/", "/");
-            var expected = expectedLoadPath.TrimEnd('/');
-            if (json.Contains("\"" + expected + "/catalog_")) return null;
-            var found = Regex.Match(json, "\"(https?://[^\"]+)/catalog_[^\"/]*\\.hash\"");
-            return "Content đã build " + (found.Success ? "trỏ catalog tới '" + found.Groups[1].Value + "'" : "không có remote catalog") +
-                   ", nhưng profile và app version hiện tại cần '" + expected + "'." + fix;
+            var path = UnityEngine.AddressableAssets.Addressables.BuildPath + "/settings.json";
+            var json = File.Exists(path) ? File.ReadAllText(path) : null;
+            var loadPath = ContentReuse.CatalogLoadPath(settings);
+            var retargeted = ContentReuse.Retarget(json, loadPath, out var problem);
+            if (problem != null) throw new BuildFailedException("[Apus] " + problem);
+
+            var target = EditorUserBuildSettings.activeBuildTarget.ToString();
+            // No manifest is written for platforms the portal doesn't serve.
+            if (PortalConstants.IsPlatform(target))
+            {
+                var manifest = ContentReuse.ManifestOf(path, target);
+                problem = ContentReuse.VersionProblem(manifest, UnityEngine.Application.unityVersion, ManifestWriter.AddressablesVersion()) ??
+                          ContentReuse.KindProblem(manifest, PlayerSettings.bundleVersion);
+                if (problem != null) throw new BuildFailedException("[Apus] " + problem);
+            }
+
+            if (retargeted == json) return;
+            ContentReuse.Rewrite(path, retargeted);
+            UnityEngine.Debug.Log("[Apus] Dùng lại content đã build, catalog trỏ tới " + loadPath +
+                ". App version này chưa có content trên portal thì bấm \"Upload lại content đã build\" (Apus > Build & Upload) rồi publish.");
         }
     }
 
@@ -155,6 +166,7 @@ namespace Apus.AssetPort
                         outcome.Errors.Add("Không có content state (" + statePath + "). Cần build baseline (New Build) cho " + target + " và commit addressables_content_state.bin trước.");
                         return outcome;
                     }
+                    statePath = ContentReuse.StateForCurrentCatalog(settings, statePath);
                     if (!CheckUpdateRestrictions(settings, statePath, outcome)) return outcome;
                     // Unlike the Groups window, BuildContentUpdate does not raise BuildScript.buildCompleted.
                     result = ContentUpdateScript.BuildContentUpdate(settings, statePath);

@@ -80,6 +80,7 @@ namespace Apus.AssetPort
                 m_Error = "Không đọc được " + manifestPath + ": " + e.Message;
                 return;
             }
+            m_LoadPath = LoadPathOf(m_LoadPath, Application.unityVersion, manifest.bundleSubdir);
             m_Info = "Build lúc " + manifest.builtAt + " · profile " + profiles.GetProfileName(profileId) +
                      "\nLink: " + m_LoadPath + "/\nFile local: " + dir;
 
@@ -96,6 +97,17 @@ namespace Apus.AssetPort
                 rows.Add(new Row { Name = f.name, Size = f.size, Url = m_LoadPath + "/" + Uri.EscapeDataString(f.name) });
             }
             m_Groups.AddRange(byGroup.OrderBy(g => g.Key, StringComparer.Ordinal));
+        }
+
+        /// <summary>
+        /// Folder URL of the built bundles: Remote.LoadPath evaluates to the current Unity version, while the bundles are in
+        /// the folder of the Unity version that built them (<paramref name="bundleSubdir"/> in the manifest).
+        /// </summary>
+        public static string LoadPathOf(string loadPath, string unityVersion, string bundleSubdir)
+        {
+            var current = "/" + unityVersion;
+            if (string.IsNullOrEmpty(bundleSubdir) || !loadPath.EndsWith(current, StringComparison.Ordinal)) return loadPath;
+            return loadPath.Substring(0, loadPath.Length - current.Length) + "/" + bundleSubdir;
         }
 
         async void PingAll()
