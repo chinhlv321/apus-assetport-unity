@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.0] - 2026-12-29
 
 - Khi tắt *Build Addressables on Player Build*: đổi profile (env) hoặc app version không còn phải build lại content. Build player tự sửa URL catalog thay vì bị chặn. Vẫn chặn khi content thuộc CDN, project hoặc platform khác.
 - **Build & Upload** có nút *Upload lại content đã build*: upload content đang có trong `ServerData/` làm baseline của app version hiện tại, không switch platform, không build.
